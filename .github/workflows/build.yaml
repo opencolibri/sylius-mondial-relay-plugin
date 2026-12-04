@@ -1,0 +1,39 @@
+name: "build"
+
+on:
+    push:
+        branches:
+            - "main"
+    pull_request: ~
+    workflow_dispatch: ~
+
+jobs:
+    checks:
+        name: "PHP ${{ matrix.php-version }}, ${{ matrix.dependencies }} dependencies"
+        runs-on: "ubuntu-latest"
+        strategy:
+            fail-fast: false
+            matrix:
+                php-version: ["8.2", "8.3", "8.4", "8.5"]
+                dependencies: ["lowest", "highest"]
+        steps:
+            -   uses: "actions/checkout@v4"
+
+            -   uses: "shivammathur/setup-php@v2"
+                with:
+                    php-version: "${{ matrix.php-version }}"
+                    extensions: "soap"
+                    coverage: "none"
+
+            -   uses: "ramsey/composer-install@v3"
+                with:
+                    dependency-versions: "${{ matrix.dependencies }}"
+
+            -   name: "Validate composer.json"
+                run: "composer validate --strict"
+
+            -   name: "Static analysis"
+                run: "vendor/bin/phpstan analyse --no-progress"
+
+            -   name: "Unit tests"
+                run: "vendor/bin/phpunit"
