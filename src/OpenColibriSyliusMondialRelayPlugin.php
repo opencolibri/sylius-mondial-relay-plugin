@@ -8,6 +8,7 @@ use OpenColibri\SyliusMondialRelayPlugin\Client\MondialRelayClient;
 use OpenColibri\SyliusMondialRelayPlugin\Client\MondialRelayClientInterface;
 use OpenColibri\SyliusMondialRelayPlugin\Client\Transport\SoapTransport;
 use OpenColibri\SyliusMondialRelayPlugin\Provider\MondialRelayProvider;
+use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
@@ -20,7 +21,12 @@ final class OpenColibriSyliusMondialRelayPlugin extends AbstractBundle
 
     public function configure(DefinitionConfigurator $definition): void
     {
-        $definition->rootNode()
+        $rootNode = $definition->rootNode();
+        if (!$rootNode instanceof ArrayNodeDefinition) {
+            throw new \LogicException('The root node of the configuration must be an array node.');
+        }
+
+        $rootNode
             ->children()
                 ->scalarNode('brand')
                     ->info('Your Mondial Relay brand code ("code enseigne"), e.g. %env(MONDIAL_RELAY_BRAND)%')
