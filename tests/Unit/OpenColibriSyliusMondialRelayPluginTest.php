@@ -56,12 +56,8 @@ final class OpenColibriSyliusMondialRelayPluginTest extends TestCase
     {
         $container = new ContainerBuilder();
         $container->setParameter('kernel.environment', 'test');
-        $container->setParameter('kernel.build_dir', sys_get_temp_dir());
 
-        $bundle = new OpenColibriSyliusMondialRelayPlugin();
-        $extension = $bundle->getContainerExtension();
-        self::assertNotNull($extension);
-
+        $extension = (new OpenColibriSyliusMondialRelayPlugin())->getContainerExtension();
         $container->registerExtension($extension);
         $extension->load([$config], $container);
 
