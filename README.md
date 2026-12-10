@@ -30,7 +30,7 @@ Follow [its installation](https://github.com/Setono/SyliusPickupPointPlugin#inst
 composer require opencolibri/sylius-mondial-relay-plugin
 ```
 
-Enable it after the Setono plugin in `config/bundles.php`:
+Enable it in `config/bundles.php`, alongside the Setono plugin it requires (their order does not matter):
 
 ```php
 return [
