@@ -1,0 +1,17 @@
+opencolibri_mondial_relay:
+    ui:
+        sender_company: Nom de l'expéditeur (imprimé sur les étiquettes)
+        sender_street: Rue
+        sender_additional_address: Complément d'adresse
+        sender_postal_code: Code postal
+        sender_city: Ville
+        sender_country: Pays
+        sender_phone: Téléphone
+        sender_email: E-mail
+        label_format: Format des étiquettes
+        weight_unit: Unité du poids des produits
+        weight_unit_help: L'unité du poids saisi sur les déclinaisons de produits.
+        kilograms: Kilogrammes
+        grams: Grammes
+        default_weight: Poids par défaut d'un colis (grammes)
+        default_weight_help: Utilisé quand les produits de l'expédition n'ont pas de poids.

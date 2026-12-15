@@ -16,4 +16,10 @@ final class OpenColibriSyliusMondialRelayPlugin extends Bundle
         // parent method would refuse.
         return new OpenColibriSyliusMondialRelayExtension();
     }
+
+    public function getPath(): string
+    {
+        // The translations of the labels feature live in translations/, at the root of the package.
+        return \dirname(__DIR__);
+    }
 }

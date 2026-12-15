@@ -4,12 +4,19 @@ declare(strict_types=1);
 
 namespace OpenColibri\SyliusMondialRelayPlugin\Tests\Unit;
 
+use BitBag\SyliusShippingExportPlugin\BitBagSyliusShippingExportPlugin;
 use OpenColibri\SyliusMondialRelayPlugin\Client\MondialRelayClient;
 use OpenColibri\SyliusMondialRelayPlugin\Client\MondialRelayClientInterface;
 use OpenColibri\SyliusMondialRelayPlugin\Client\Transport\MockTransport;
 use OpenColibri\SyliusMondialRelayPlugin\Client\Transport\SoapTransport;
 use OpenColibri\SyliusMondialRelayPlugin\OpenColibriSyliusMondialRelayPlugin;
 use OpenColibri\SyliusMondialRelayPlugin\Provider\MondialRelayProvider;
+use OpenColibri\SyliusMondialRelayPlugin\Shipment\ConnectShipmentClient;
+use OpenColibri\SyliusMondialRelayPlugin\Shipment\MockShipmentClient;
+use OpenColibri\SyliusMondialRelayPlugin\Shipment\ShipmentClientInterface;
+use OpenColibri\SyliusMondialRelayPlugin\ShippingExport\ExportShipmentListener;
+use OpenColibri\SyliusMondialRelayPlugin\ShippingExport\MondialRelayShippingGatewayType;
+use OpenColibri\SyliusMondialRelayPlugin\ShippingExport\ShipmentRequestFactory;
 use PHPUnit\Framework\TestCase;
 use Setono\SyliusPickupPointPlugin\DependencyInjection\Compiler\RegisterProvidersPass;
 use Setono\SyliusPickupPointPlugin\Registry\ProviderRegistry;
@@ -18,6 +25,8 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
 
 final class OpenColibriSyliusMondialRelayPluginTest extends TestCase
 {
+    private const WITH_SHIPPING_EXPORT = ['BitBagSyliusShippingExportPlugin' => BitBagSyliusShippingExportPlugin::class];
+
     public function testItRegistersTheProviderInTheSetonoRegistry(): void
     {
         $container = self::container(['brand' => 'BDTEST13', 'private_key' => 'PrivateK', 'limit' => 7]);
@@ -46,12 +55,20 @@ final class OpenColibriSyliusMondialRelayPluginTest extends TestCase
 
     public function testItPrefixesTheServiceIdsWithTheAliasOfThePlugin(): void
     {
-        $container = self::container(['brand' => 'BDTEST13', 'private_key' => 'PrivateK']);
+        $container = self::container([
+            'brand' => 'BDTEST13',
+            'private_key' => 'PrivateK',
+            'labels' => ['login' => 'api@example.com', 'password' => 'S3cret'],
+        ], bundles: self::WITH_SHIPPING_EXPORT);
 
         $services = [
             'opencolibri_sylius_mondial_relay.transport' => SoapTransport::class,
             'opencolibri_sylius_mondial_relay.client' => MondialRelayClient::class,
             'opencolibri_sylius_mondial_relay.provider' => MondialRelayProvider::class,
+            'opencolibri_sylius_mondial_relay.shipment_client' => ConnectShipmentClient::class,
+            'opencolibri_sylius_mondial_relay.shipping_export.shipment_request_factory' => ShipmentRequestFactory::class,
+            'opencolibri_sylius_mondial_relay.shipping_export.gateway_type' => MondialRelayShippingGatewayType::class,
+            'opencolibri_sylius_mondial_relay.shipping_export.export_shipment_listener' => ExportShipmentListener::class,
         ];
         $ids = array_filter(
             array_keys($container->getDefinitions()),
@@ -65,6 +82,7 @@ final class OpenColibriSyliusMondialRelayPluginTest extends TestCase
         }
 
         self::assertSame('opencolibri_sylius_mondial_relay.client', (string) $container->getAlias(MondialRelayClientInterface::class));
+        self::assertSame('opencolibri_sylius_mondial_relay.shipment_client', (string) $container->getAlias(ShipmentClientInterface::class));
     }
 
     public function testItRequiresTheBrandAndThePrivateKey(): void
@@ -117,13 +135,81 @@ final class OpenColibriSyliusMondialRelayPluginTest extends TestCase
         self::container(['mock' => true], 'prod');
     }
 
+    public function testTheLabelsAreOptional(): void
+    {
+        $container = self::container(['brand' => 'BDTEST13', 'private_key' => 'PrivateK'], bundles: self::WITH_SHIPPING_EXPORT);
+
+        self::assertFalse($container->has(ShipmentClientInterface::class));
+        self::assertFalse($container->has('opencolibri_sylius_mondial_relay.shipping_export.export_shipment_listener'));
+        self::assertFalse($container->has('opencolibri_sylius_mondial_relay.shipping_export.gateway_type'));
+    }
+
+    public function testTheLabelsNeedTheShippingExportPlugin(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('bitbag/shipping-export-plugin');
+
+        self::container(['brand' => 'BDTEST13', 'private_key' => 'PrivateK', 'labels' => ['login' => 'api@example.com', 'password' => 'S3cret']]);
+    }
+
+    public function testTheLabelsNeedTheApiCredentials(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        self::container(['brand' => 'BDTEST13', 'private_key' => 'PrivateK', 'labels' => ['enabled' => true]], bundles: self::WITH_SHIPPING_EXPORT);
+    }
+
+    public function testItRegistersTheShippingGatewayOfTheLabels(): void
+    {
+        $container = self::container([
+            'brand' => 'BDTEST13',
+            'private_key' => 'PrivateK',
+            'labels' => ['login' => 'api@example.com', 'password' => 'S3cret', 'sandbox' => true],
+        ], bundles: self::WITH_SHIPPING_EXPORT);
+
+        $client = $container->getDefinition('opencolibri_sylius_mondial_relay.shipment_client');
+        self::assertSame(ConnectShipmentClient::class, $client->getClass());
+        self::assertSame(['api@example.com', 'S3cret', 'BDTEST13', ConnectShipmentClient::SANDBOX_URL, 10], \array_slice($client->getArguments(), 0, 5), 'The customer id is the brand code by default.');
+
+        self::assertSame(
+            [['type' => 'mondial_relay', 'label' => 'Mondial Relay']],
+            $container->getDefinition('opencolibri_sylius_mondial_relay.shipping_export.gateway_type')->getTag('bitbag.shipping_gateway_configuration_type'),
+        );
+        self::assertSame(
+            [['event' => 'bitbag.shipping_export.export_shipment']],
+            $container->getDefinition('opencolibri_sylius_mondial_relay.shipping_export.export_shipment_listener')->getTag('kernel.event_listener'),
+        );
+    }
+
+    public function testTheLabelsUseTheProductionApiWithTheirOwnCustomerId(): void
+    {
+        $container = self::container([
+            'brand' => 'BDTEST13',
+            'private_key' => 'PrivateK',
+            'labels' => ['login' => 'api@example.com', 'password' => 'S3cret', 'customer_id' => 'CC123456'],
+        ], bundles: self::WITH_SHIPPING_EXPORT);
+
+        $arguments = $container->getDefinition('opencolibri_sylius_mondial_relay.shipment_client')->getArguments();
+        self::assertSame('CC123456', $arguments[2]);
+        self::assertSame(ConnectShipmentClient::PRODUCTION_URL, $arguments[3]);
+    }
+
+    public function testTheMockLabelsNeedNoCredentials(): void
+    {
+        $container = self::container(['mock' => true, 'labels' => ['enabled' => true]], bundles: self::WITH_SHIPPING_EXPORT);
+
+        self::assertSame(MockShipmentClient::class, $container->getDefinition('opencolibri_sylius_mondial_relay.shipment_client')->getClass());
+    }
+
     /**
-     * @param array<string, mixed> $config
+     * @param array<string, mixed>        $config
+     * @param array<string, class-string> $bundles
      */
-    private static function container(array $config, string $environment = 'test'): ContainerBuilder
+    private static function container(array $config, string $environment = 'test', array $bundles = []): ContainerBuilder
     {
         $container = new ContainerBuilder();
         $container->setParameter('kernel.environment', $environment);
+        $container->setParameter('kernel.bundles', $bundles);
 
         $extension = (new OpenColibriSyliusMondialRelayPlugin())->getContainerExtension();
         $container->registerExtension($extension);
