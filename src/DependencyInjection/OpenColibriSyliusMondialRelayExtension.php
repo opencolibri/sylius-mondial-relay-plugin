@@ -11,6 +11,7 @@ use OpenColibri\SyliusMondialRelayPlugin\Client\Transport\SoapTransport;
 use OpenColibri\SyliusMondialRelayPlugin\Provider\MondialRelayProvider;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Extension\Extension;
 use Symfony\Component\DependencyInjection\Reference;
 
@@ -39,7 +40,7 @@ final class OpenColibriSyliusMondialRelayExtension extends Extension
                 ->setArguments([$config['wsdl'], $config['timeout']]);
         }
 
-        $container->register(MondialRelayClient::class, MondialRelayClient::class)
+        $this->register($container, 'client', MondialRelayClient::class)
             ->setArguments([
                 new Reference('opencolibri_sylius_mondial_relay.transport'),
                 // Passed even to the mock, which ignores them: Symfony refuses configured environment variables
@@ -48,13 +49,24 @@ final class OpenColibriSyliusMondialRelayExtension extends Extension
                 $config['private_key'] ?? '',
                 new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
             ]);
-        $container->setAlias(MondialRelayClientInterface::class, MondialRelayClient::class);
+        $container->setAlias(MondialRelayClientInterface::class, self::ALIAS . '.client');
 
-        $container->register(MondialRelayProvider::class, MondialRelayProvider::class)
-            ->setArguments([new Reference(MondialRelayClientInterface::class), $config['limit']])
+        $this->register($container, 'provider', MondialRelayProvider::class)
+            ->setArguments([new Reference(self::ALIAS . '.client'), $config['limit']])
             ->addTag('setono_sylius_pickup_point.provider', [
                 'code' => MondialRelayProvider::CODE,
                 'name' => MondialRelayProvider::NAME,
             ]);
+    }
+
+    /**
+     * Registers a service under an id prefixed with the alias of the plugin, like the Sylius services. Only the
+     * interfaces are aliased to their service, for autowiring: the classes are not.
+     *
+     * @param class-string $class
+     */
+    private function register(ContainerBuilder $container, string $id, string $class): Definition
+    {
+        return $container->register(self::ALIAS . '.' . $id, $class);
     }
 }
