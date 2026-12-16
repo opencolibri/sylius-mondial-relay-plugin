@@ -1,5 +1,5 @@
 # Puts the pull requests of this repo on the opencolibri project board (https://github.com/orgs/opencolibri/projects/1):
-# "In Progress" while a draft, "In Review" once ready for review.
+# "In Progress" while a draft, "In Review" once ready for review, "Done" once merged or closed.
 # The script lives in opencolibri/.github (scripts/set-pr-project-status.sh); copy this file as it is.
 #
 # Needs the variable PROJECT_APP_CLIENT_ID and the secret PROJECT_APP_PRIVATE_KEY of the GitHub App
@@ -10,7 +10,7 @@ name: Project board
 on:
     # Not pull_request_target: GitHub blocks it on public repos unless an org Actions policy allows it.
     pull_request:
-        types: [opened, reopened, ready_for_review, converted_to_draft]
+        types: [opened, reopened, ready_for_review, converted_to_draft, closed]
 
 permissions: {}
 
@@ -36,5 +36,7 @@ jobs:
                 env:
                     GH_TOKEN: ${{ steps.token.outputs.token }}
                     PR_ID: ${{ github.event.pull_request.node_id }}
-                    PR_DRAFT: ${{ github.event.pull_request.draft }}
-                run: scripts/set-pr-project-status.sh "$PR_ID" "$PR_DRAFT"
+                    # "closed" once merged or closed (the project's built-in "Pull request merged" workflow missed some),
+                    # otherwise whether the pull request is a draft.
+                    PR_STATE: ${{ github.event.action == 'closed' && 'closed' || github.event.pull_request.draft }}
+                run: scripts/set-pr-project-status.sh "$PR_ID" "$PR_STATE"
