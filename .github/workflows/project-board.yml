@@ -8,14 +8,16 @@
 name: Project board
 
 on:
-    # pull_request_target also gets the secrets for pull requests from forks; no code of the pull request runs.
-    pull_request_target:
+    # Not pull_request_target: GitHub blocks it on public repos unless an org Actions policy allows it.
+    pull_request:
         types: [opened, reopened, ready_for_review, converted_to_draft]
 
 permissions: {}
 
 jobs:
     status:
+        # Pull requests from forks get no secrets: they stay off the board.
+        if: github.event.pull_request.head.repo.full_name == github.repository
         runs-on: ubuntu-latest
         steps:
             -   id: token
