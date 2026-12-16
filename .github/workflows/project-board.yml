@@ -1,16 +1,40 @@
-# Puts the pull requests of this repo on the opencolibri project board:
+# Puts the pull requests of this repo on the opencolibri project board (https://github.com/orgs/opencolibri/projects/1):
 # "In Progress" while a draft, "In Review" once ready for review.
-# See https://github.com/opencolibri/.github/blob/main/.github/workflows/pr-project-status.yml
+# The script lives in opencolibri/.github (scripts/set-pr-project-status.sh); copy this file as it is.
+#
+# Needs the variable PROJECT_APP_CLIENT_ID and the secret PROJECT_APP_PRIVATE_KEY of the GitHub App
+# opencolibri-project-board: set on the org for public repos, and on each private repo
+# (GitHub Free does not share org secrets with private repos).
 name: Project board
 
 on:
-    # pull_request_target also gets the secrets for pull requests from forks; no code of the pull request runs.
-    pull_request_target:
+    # Not pull_request_target: GitHub blocks it on public repos unless an org Actions policy allows it.
+    pull_request:
         types: [opened, reopened, ready_for_review, converted_to_draft]
 
 permissions: {}
 
 jobs:
     status:
-        uses: opencolibri/.github/.github/workflows/pr-project-status.yml@main
-        secrets: inherit
+        # Pull requests from forks get no secrets: they stay off the board.
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        runs-on: ubuntu-latest
+        steps:
+            -   id: token
+                uses: actions/create-github-app-token@v3
+                with:
+                    client-id: ${{ vars.PROJECT_APP_CLIENT_ID }}
+                    private-key: ${{ secrets.PROJECT_APP_PRIVATE_KEY }}
+                    owner: opencolibri
+            # The script comes from opencolibri/.github, not from the pull request.
+            -   uses: actions/checkout@v4
+                with:
+                    repository: opencolibri/.github
+                    sparse-checkout: scripts
+                    persist-credentials: false
+            -   name: Set the Status of the pull request
+                env:
+                    GH_TOKEN: ${{ steps.token.outputs.token }}
+                    PR_ID: ${{ github.event.pull_request.node_id }}
+                    PR_DRAFT: ${{ github.event.pull_request.draft }}
+                run: scripts/set-pr-project-status.sh "$PR_ID" "$PR_DRAFT"
