@@ -1,0 +1,16 @@
+# Puts the pull requests of this repo on the opencolibri project board:
+# "In Progress" while a draft, "In Review" once ready for review.
+# See https://github.com/opencolibri/.github/blob/main/.github/workflows/pr-project-status.yml
+name: Project board
+
+on:
+    # pull_request_target also gets the secrets for pull requests from forks; no code of the pull request runs.
+    pull_request_target:
+        types: [opened, reopened, ready_for_review, converted_to_draft]
+
+permissions: {}
+
+jobs:
+    status:
+        uses: opencolibri/.github/.github/workflows/pr-project-status.yml@main
+        secrets: inherit
