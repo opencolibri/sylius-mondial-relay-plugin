@@ -17,6 +17,7 @@ use OpenColibri\SyliusMondialRelayPlugin\ShippingExport\MondialRelayShippingGate
 use OpenColibri\SyliusMondialRelayPlugin\ShippingExport\ShipmentRequestFactory;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Extension\Extension;
 use Symfony\Component\DependencyInjection\Reference;
 
@@ -47,7 +48,7 @@ final class OpenColibriSyliusMondialRelayExtension extends Extension
                 ->setArguments([$config['wsdl'], $config['timeout']]);
         }
 
-        $container->register(MondialRelayClient::class, MondialRelayClient::class)
+        $this->register($container, 'client', MondialRelayClient::class)
             ->setArguments([
                 new Reference('opencolibri_sylius_mondial_relay.transport'),
                 // Passed even to the mock, which ignores them: Symfony refuses configured environment variables
@@ -56,10 +57,10 @@ final class OpenColibriSyliusMondialRelayExtension extends Extension
                 $config['private_key'] ?? '',
                 new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
             ]);
-        $container->setAlias(MondialRelayClientInterface::class, MondialRelayClient::class);
+        $container->setAlias(MondialRelayClientInterface::class, self::ALIAS . '.client');
 
-        $container->register(MondialRelayProvider::class, MondialRelayProvider::class)
-            ->setArguments([new Reference(MondialRelayClientInterface::class), $config['limit']])
+        $this->register($container, 'provider', MondialRelayProvider::class)
+            ->setArguments([new Reference(self::ALIAS . '.client'), $config['limit']])
             ->addTag('setono_sylius_pickup_point.provider', [
                 'code' => MondialRelayProvider::CODE,
                 'name' => MondialRelayProvider::NAME,
@@ -83,10 +84,10 @@ final class OpenColibriSyliusMondialRelayExtension extends Extension
 
         $labels = $config['labels'];
         if ($config['mock']) {
-            $container->register(ShipmentClientInterface::class, MockShipmentClient::class)
+            $this->register($container, 'shipment_client', MockShipmentClient::class)
                 ->setArguments([$labels['login'], $labels['password'], $labels['customer_id']]);
         } else {
-            $container->register(ShipmentClientInterface::class, ConnectShipmentClient::class)
+            $this->register($container, 'shipment_client', ConnectShipmentClient::class)
                 ->setArguments([
                     $labels['login'],
                     $labels['password'],
@@ -98,19 +99,21 @@ final class OpenColibriSyliusMondialRelayExtension extends Extension
                 ]);
         }
 
-        $container->register(ShipmentRequestFactory::class, ShipmentRequestFactory::class);
+        $container->setAlias(ShipmentClientInterface::class, self::ALIAS . '.shipment_client');
 
-        $container->register(MondialRelayShippingGatewayType::class, MondialRelayShippingGatewayType::class)
+        $this->register($container, 'shipping_export.shipment_request_factory', ShipmentRequestFactory::class);
+
+        $this->register($container, 'shipping_export.gateway_type', MondialRelayShippingGatewayType::class)
             ->addTag('form.type')
             ->addTag('bitbag.shipping_gateway_configuration_type', [
                 'type' => MondialRelayShippingGatewayType::GATEWAY_CODE,
                 'label' => MondialRelayProvider::NAME,
             ]);
 
-        $container->register(ExportShipmentListener::class, ExportShipmentListener::class)
+        $this->register($container, 'shipping_export.export_shipment_listener', ExportShipmentListener::class)
             ->setArguments([
-                new Reference(ShipmentClientInterface::class),
-                new Reference(ShipmentRequestFactory::class),
+                new Reference(self::ALIAS . '.shipment_client'),
+                new Reference(self::ALIAS . '.shipping_export.shipment_request_factory'),
                 new Reference('bitbag.manager.shipping_export'),
                 new Reference('filesystem'),
                 new Reference('request_stack'),
@@ -118,5 +121,19 @@ final class OpenColibriSyliusMondialRelayExtension extends Extension
                 new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
             ])
             ->addTag('kernel.event_listener', ['event' => 'bitbag.shipping_export.export_shipment']);
+    }
+
+    /**
+     * Registers a service under an id prefixed with the alias of the plugin, like the Sylius services, and aliases its
+     * class to it.
+     *
+     * @param class-string $class
+     */
+    private function register(ContainerBuilder $container, string $id, string $class): Definition
+    {
+        $id = self::ALIAS . '.' . $id;
+        $container->setAlias($class, $id);
+
+        return $container->register($id, $class);
     }
 }
