@@ -1,0 +1,17 @@
+opencolibri_mondial_relay:
+    ui:
+        sender_company: Sender name (printed on the labels)
+        sender_street: Street
+        sender_additional_address: Additional address
+        sender_postal_code: Postal code
+        sender_city: City
+        sender_country: Country
+        sender_phone: Phone number
+        sender_email: Email
+        label_format: Label format
+        weight_unit: Unit of the product weights
+        weight_unit_help: The unit of the weight set on the product variants.
+        kilograms: Kilograms
+        grams: Grams
+        default_weight: Default parcel weight (grams)
+        default_weight_help: Used when the products of the shipment have no weight.
