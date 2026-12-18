@@ -1,5 +1,6 @@
-# Puts the pull requests of this repo on the opencolibri project board (https://github.com/orgs/opencolibri/projects/1):
-# "In Progress" while a draft, "In Review" once ready for review, "Done" once merged or closed.
+# Puts the pull requests and issues of this repo on the opencolibri project board (https://github.com/orgs/opencolibri/projects/1):
+# pull requests "In Progress" while a draft, "In Review" once ready for review, "Done" once merged or closed;
+# issues "Todo" once opened or reopened.
 # The script lives in opencolibri/.github (scripts/set-pr-project-status.sh); copy this file as it is.
 #
 # Needs the variable PROJECT_APP_CLIENT_ID and the secret PROJECT_APP_PRIVATE_KEY of the GitHub App
@@ -11,13 +12,15 @@ on:
     # Not pull_request_target: GitHub blocks it on public repos unless an org Actions policy allows it.
     pull_request:
         types: [opened, reopened, ready_for_review, converted_to_draft, closed]
+    issues:
+        types: [opened, reopened]
 
 permissions: {}
 
 jobs:
     status:
         # Pull requests from forks get no secrets: they stay off the board.
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'issues' || github.event.pull_request.head.repo.full_name == github.repository
         runs-on: ubuntu-latest
         steps:
             -   id: token
@@ -33,6 +36,7 @@ jobs:
                     sparse-checkout: scripts
                     persist-credentials: false
             -   name: Set the Status of the pull request
+                if: github.event_name == 'pull_request'
                 env:
                     GH_TOKEN: ${{ steps.token.outputs.token }}
                     PR_ID: ${{ github.event.pull_request.node_id }}
@@ -40,3 +44,9 @@ jobs:
                     # otherwise whether the pull request is a draft.
                     PR_STATE: ${{ github.event.action == 'closed' && 'closed' || github.event.pull_request.draft }}
                 run: scripts/set-pr-project-status.sh "$PR_ID" "$PR_STATE"
+            -   name: Put the issue in Todo
+                if: github.event_name == 'issues'
+                env:
+                    GH_TOKEN: ${{ steps.token.outputs.token }}
+                    ISSUE_ID: ${{ github.event.issue.node_id }}
+                run: scripts/set-pr-project-status.sh --issue "$ISSUE_ID"
